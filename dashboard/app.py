@@ -12,8 +12,13 @@ Pages:
 """
 
 import os
+import sys
 import json
 import joblib
+
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if PROJECT_ROOT not in sys.path:
+    sys.path.insert(0, PROJECT_ROOT)
 import numpy as np
 import pandas as pd
 import streamlit as st
@@ -94,8 +99,27 @@ def load_all_artifacts():
 
 artifacts = load_all_artifacts()
 
+
+def render_dataframe(df: pd.DataFrame, height: int | None = None):
+    """Render a DataFrame with st.dataframe, falling back to HTML if pyarrow fails to import."""
+    try:
+        if height is not None:
+            st.dataframe(df, height=height, hide_index=True)
+        else:
+            st.dataframe(df, hide_index=True)
+    except ImportError:
+        html_table = df.to_html(index=False, border=0)
+        if height is not None:
+            st.markdown(
+                f'<div style="max-height:{height}px; overflow-y:auto; font-size:0.9rem;">{html_table}</div>',
+                unsafe_allow_html=True,
+            )
+        else:
+            st.markdown(html_table, unsafe_allow_html=True)
+
+
 # Sidebar Navigation
-st.sidebar.image("https://images.unsplash.com/photo-1536657464919-892534f60d6e?auto=format&fit=crop&w=400&q=80", use_container_width=True)
+st.sidebar.image("https://images.unsplash.com/photo-1536657464919-892534f60d6e?auto=format&fit=crop&w=400&q=80", width="stretch")
 st.sidebar.title("🌾 RiPred Navigation")
 page = st.sidebar.radio(
     "Select Intelligence Module:",
@@ -243,9 +267,14 @@ elif page == "2. Rice Yield Prediction":
         submit_btn = st.form_submit_button("🚀 Compute Prediction & Risk Analysis")
 
     if submit_btn:
-        # Build dataframe matching schema
+        # Build dataframe matching schema using fitted training medians for unprovided fields
+        preprocessor = artifacts['preprocessor']
         num_cols = artifacts['schema']['numerical_cols']
-        input_dict = {col: 0.0 for col in num_cols}
+        medians = getattr(getattr(preprocessor, "imputer_num", None), "statistics_", None)
+        if medians is not None and len(medians) == len(num_cols):
+            input_dict = {col: float(val) for col, val in zip(num_cols, medians)}
+        else:
+            input_dict = {col: 0.0 for col in num_cols}
         
         input_dict['rice_area_1000ha'] = area_in
         input_dict['n_per_ha_nca'] = n_in
@@ -311,7 +340,7 @@ elif page == "2. Rice Yield Prediction":
             
             st.write("**Class Probability Distribution:**")
             prob_df = pd.DataFrame(list(risk_details["class_probabilities"].items()), columns=["Tier", "Probability"])
-            st.dataframe(prob_df, hide_index=True)
+            render_dataframe(prob_df)
 
         with r3:
             st.markdown(f"""
@@ -346,7 +375,7 @@ elif page == "3. Crop Condition Analysis":
                 for feat, s in prof['stats'].items():
                     if feat not in ['yield_actual_mean', 'yield_actual_median']:
                         stat_items.append({"Indicator": feat, "Mean": s['mean'], "Median": s['median'], "IQR Range": f"[{s['p25']}, {s['p75']}]"})
-                st.dataframe(pd.DataFrame(stat_items), height=220, hide_index=True)
+                render_dataframe(pd.DataFrame(stat_items), height=220)
 
 # ==============================================================================
 # PAGE 4: CLUSTER VISUALIZATION
@@ -428,7 +457,7 @@ elif page == "5. Yield Risk Analysis":
             "Val ROC-AUC": m_data['validation']['roc_auc_ovr_weighted'],
             "Test F1 (w)": m_data['test']['f1_weighted']
         })
-    st.dataframe(pd.DataFrame(table_data), hide_index=True)
+    render_dataframe(pd.DataFrame(table_data))
 
 # ==============================================================================
 # PAGE 6: HISTORICAL YIELD TRENDS
@@ -479,7 +508,7 @@ elif page == "7. Model Performance":
             "Test RMSE (kg/ha)": r['test']['RMSE'],
             "Test R²": r['test']['R2']
         })
-    st.dataframe(pd.DataFrame(reg_rows).sort_values(by="Val MAE (kg/ha)"), hide_index=True)
+    render_dataframe(pd.DataFrame(reg_rows).sort_values(by="Val MAE (kg/ha)"))
 
     st.markdown("---")
     st.markdown("### 🔬 Hybrid Architecture Comparative Benchmark")
@@ -507,7 +536,7 @@ elif page == "8. Feature Importance":
         top_perm = artifacts['perm_df'].head(15)
         
         fig, ax = plt.subplots(figsize=(10, 6))
-        sns.barplot(data=top_perm, x='importance_mean_mae_drop', y='feature', palette='viridis', ax=ax)
+        sns.barplot(data=top_perm, x='importance_mean_mae_drop', y='feature', hue='feature', palette='viridis', legend=False, ax=ax)
         ax.set_xlabel("Mean MAE Degradation when Permuted (kg/ha)")
         ax.set_ylabel("Feature")
         ax.set_title("Top 15 Most Influential Features (Permutation Test)", fontsize=13, fontweight='bold')
@@ -518,4 +547,4 @@ elif page == "8. Feature Importance":
         st.markdown("### 🌊 Input Feature Distribution Drift (Train vs. Test Period)")
         drift_count = int(artifacts['drift_df']['is_drift_detected'].sum())
         st.warning(f"⚠️ **{drift_count} of {len(artifacts['drift_df'])} features** showed statistically significant distribution shift (p < 0.05) during the 2014–2015 El Niño drought.")
-        st.dataframe(artifacts['drift_df'].head(20), hide_index=True)
+        render_dataframe(artifacts['drift_df'].head(20))

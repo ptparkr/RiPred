@@ -35,13 +35,18 @@ class YieldRiskClassifier:
     def predict_with_details(self, X: pd.DataFrame) -> List[Dict[str, Any]]:
         probs = self.predict_proba(X)
         preds = self.predict(X)
+        model_classes = list(getattr(self.model, "classes_", self.classes))
         results = []
         for pred, prob_arr in zip(preds, probs):
-            prob_dict = {cls_name: round(float(p), 4) for cls_name, p in zip(self.classes, prob_arr)}
+            raw_prob_dict = {cls_name: round(float(p), 4) for cls_name, p in zip(model_classes, prob_arr)}
+            ordered_prob_dict = {cls_name: raw_prob_dict[cls_name] for cls_name in self.classes if cls_name in raw_prob_dict}
+            for cls_name, p in raw_prob_dict.items():
+                if cls_name not in ordered_prob_dict:
+                    ordered_prob_dict[cls_name] = p
             results.append({
                 "predicted_risk": pred,
                 "confidence": round(float(np.max(prob_arr)), 4),
-                "class_probabilities": prob_dict,
+                "class_probabilities": ordered_prob_dict,
                 "tier_definitions_kg_ha": {
                     "Low": f"< {self.low_threshold:.1f} kg/ha",
                     "Normal": f"{self.low_threshold:.1f} - {self.high_threshold:.1f} kg/ha",

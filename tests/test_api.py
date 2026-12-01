@@ -59,6 +59,7 @@ def test_predict_risk_endpoint():
     data = res.json()
     assert data["predicted_risk_tier"] in ["Low", "Normal", "High"]
     assert "probabilities" in data
+    assert data["probabilities"][data["predicted_risk_tier"]] == data["confidence"]
 
 
 def test_predict_comprehensive_endpoint():

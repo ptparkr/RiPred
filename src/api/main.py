@@ -134,18 +134,21 @@ class ComprehensivePredictionResponse(BaseModel):
 # -----------------------------------------------------------------
 def create_input_dataframe(req: AgriculturalInput) -> pd.DataFrame:
     """Constructs a DataFrame matching the training data schema, imputing defaults for unprovided fields."""
-    if 'schema' not in artifacts:
+    if 'schema' not in artifacts or 'preprocessor' not in artifacts:
         load_artifacts()
-        
+
+    preprocessor = artifacts['preprocessor']
     num_cols = artifacts['schema']['numerical_cols']
-    
-    # Default values based on median training features
-    data = {}
-    for col in num_cols:
-        data[col] = 0.0
+
+    # Default values based on median training features fitted in the preprocessor
+    medians = getattr(getattr(preprocessor, "imputer_num", None), "statistics_", None)
+    if medians is not None and len(medians) == len(num_cols):
+        data = {col: float(val) for col, val in zip(num_cols, medians)}
+    else:
+        data = {col: 0.0 for col in num_cols}
 
     # Fill provided values
-    req_dict = req.dict()
+    req_dict = req.model_dump()
     for k, v in req_dict.items():
         if k in data and v is not None:
             data[k] = float(v)

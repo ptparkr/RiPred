@@ -53,3 +53,4 @@ def test_yield_risk_classifier():
         assert item["predicted_risk"] in ["Low", "Normal", "High"]
         probs = item["class_probabilities"]
         assert sum(probs.values()) == pytest.approx(1.0, 0.01)
+        assert probs[item["predicted_risk"]] == item["confidence"]
