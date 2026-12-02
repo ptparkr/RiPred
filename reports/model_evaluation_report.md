@@ -1,7 +1,7 @@
 # RiPred v1.0 — Comprehensive Model Evaluation & Architecture Report
 
 ## 1. Executive Summary
-RiPred v1 is fully trained, benchmarked, and serialized. All transformations, cluster assignments, and regression/classification models strictly observe chronological separation (Train: 2000–2011, Validation: 2012–2013, Test: 2014–2015).
+RiPred v1 is fully trained, benchmarked, and serialized. **This project is hosted on Vercel** (`api/index.py` + `src/api/main.py`) as a serverless FastAPI inference service with an integrated web dashboard. All transformations, cluster assignments, and regression/classification models strictly observe chronological separation (Train: 2000–2011, Validation: 2012–2013, Test: 2014–2015).
 
 ## 2. Supervised Yield Regression Leaderboard
 

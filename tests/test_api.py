@@ -2,9 +2,16 @@
 
 import pytest
 from fastapi.testclient import TestClient
-from src.api.main import app
+from api.index import app
 
 client = TestClient(app)
+
+
+def test_dashboard_root_endpoint():
+    res = client.get("/")
+    assert res.status_code == 200
+    assert "text/html" in res.headers["content-type"]
+    assert "RiPred" in res.text
 
 
 def test_healthcheck_endpoint():
@@ -78,3 +85,23 @@ def test_predict_comprehensive_endpoint():
     assert "risk_classification" in data
     assert "crop_condition" in data
     assert "explainability_notes" in data
+
+
+def test_clusters_and_evaluation_and_insights_endpoints():
+    clusters_res = client.get("/clusters")
+    assert clusters_res.status_code == 200
+    assert "profiles" in clusters_res.json()
+
+    eval_res = client.get("/evaluation")
+    assert eval_res.status_code == 200
+    eval_data = eval_res.json()
+    assert "regression" in eval_data
+    assert "classification" in eval_data
+    assert "hybrid_comparison" in eval_data
+
+    insights_res = client.get("/insights")
+    assert insights_res.status_code == 200
+    insights_data = insights_res.json()
+    assert "conformal_evaluation" in insights_data
+    assert "top_permutation_importance" in insights_data
+    assert "drift_summary" in insights_data

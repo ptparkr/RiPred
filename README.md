@@ -1,14 +1,15 @@
 # 🌾 RiPred — Rice Intelligence & Yield Prediction Engine
 
-[![Python 3.11](https://img.shields.io/badge/python-3.11-blue.svg)](https://www.python.org/)
+[![Python 3.11 / 3.12](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue.svg)](https://www.python.org/)
+[![Hosted on Vercel](https://img.shields.io/badge/Hosted%20on-Vercel-000000.svg?logo=vercel)](https://vercel.com/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-1.0.0-009688.svg)](https://fastapi.tiangolo.com/)
 [![Streamlit](https://img.shields.io/badge/Streamlit-1.67.0-FF4B4B.svg)](https://streamlit.io/)
 [![Scikit-Learn](https://img.shields.io/badge/scikit--learn-1.3+-F7931E.svg)](https://scikit-learn.org/)
-[![Tests](https://img.shields.io/badge/pytest-12%20passed-brightgreen.svg)]()
+[![Tests](https://img.shields.io/badge/pytest-passed-brightgreen.svg)]()
 
-**RiPred** is a modular, production-grade machine learning system for Indian rice yield prediction, agro-climatic crop condition discovery, and harvest risk intelligence. 
+**RiPred** is a modular, production-grade machine learning system for Indian rice yield prediction, agro-climatic crop condition discovery, and harvest risk intelligence. **This project is hosted on Vercel** as a serverless FastAPI inference engine with an integrated interactive web dashboard.
 
-Spanning **253 districts across 19 Indian states (2000–2015)**, RiPred combines strictly chronological machine learning pipelines, unsupervised agro-ecological clustering, split-conformal uncertainty intervals, a FastAPI inference engine, and an interactive 8-page Streamlit dashboard.
+Spanning **253 districts across 19 Indian states (2000–2015)**, RiPred combines strictly chronological machine learning pipelines, unsupervised agro-ecological clustering, split-conformal uncertainty intervals, a Vercel-hosted FastAPI inference engine and web UI, and a local 8-page Streamlit analytical dashboard.
 
 ---
 
@@ -16,8 +17,12 @@ Spanning **253 districts across 19 Indian states (2000–2015)**, RiPred combine
 
 ```
 RiPred/
+├── api/
+│   └── index.py                  # Vercel Python Serverless Function entrypoint
 ├── configs/
 │   └── config.yaml               # Central configuration & parameters
+├── docs/
+│   └── DEPLOYMENT.md             # Vercel hosting & deployment guide
 ├── data/
 │   ├── raw/
 │   │   └── rice.csv              # Source Kaggle dataset (2000-2015)
@@ -62,9 +67,11 @@ RiPred/
 │   ├── evaluation/               # Metrics and error segmentation
 │   ├── explainability/           # Conformal prediction, permutation, drift
 │   └── api/
-│       └── main.py               # Production FastAPI inference service
+│       ├── main.py               # Production FastAPI inference service (Vercel-ready)
+│       └── static/
+│           └── index.html        # Interactive Web UI served at / on Vercel
 ├── dashboard/
-│   └── app.py                    # 8-page Streamlit analytical dashboard
+│   └── app.py                    # 8-page local Streamlit analytical dashboard
 ├── tests/
 │   ├── test_preprocessing.py     # Pipeline & chronological isolation tests
 │   ├── test_clustering.py        # Condition feature extraction & PCA tests
@@ -73,7 +80,11 @@ RiPred/
 ├── notebooks/
 │   └── initial_eda.ipynb         # Comprehensive EDA Jupyter notebook
 ├── main.py                       # Master orchestrator script
-├── requirements.txt              # System dependencies
+├── vercel.json                   # Vercel routing & serverless bundle config
+├── .vercelignore                 # Excludes training data & dev assets from Vercel
+├── .python-version               # Target Vercel Python runtime (3.12)
+├── requirements.txt              # Lean Vercel/API runtime dependencies
+├── requirements-dev.txt          # Full local training, Streamlit & test dependencies
 └── README.md
 ```
 
@@ -144,13 +155,27 @@ Thresholds derived from training terciles:
 
 ---
 
-## 🚀 Quickstart & Execution
+## ☁️ Vercel Hosting & Deployment
+
+**RiPred is hosted on Vercel.** Both the FastAPI ML inference service and the interactive web dashboard (`/`) run on Vercel Python Serverless Functions (`@vercel/python`, Python 3.12):
+
+- **Serverless Entrypoint:** `api/index.py` exports the FastAPI `app` from `src/api/main.py`.
+- **Routing & Bundle Optimization:** `vercel.json` rewrites all traffic (`/(.*)`) to `/api/index` and excludes non-runtime training assets (`data/`, `dashboard/`, `notebooks/`, `tests/`, `reports/figures/`, and non-selected candidate `.joblib` checkpoints). `.vercelignore` prevents uploading those heavy assets during builds.
+- **Lean Runtime Dependencies:** `requirements.txt` contains only inference dependencies (`fastapi`, `uvicorn`, `pydantic`, `numpy`, `pandas`, `scikit-learn`, `scipy`, `joblib`) to stay within Vercel's serverless function size limits. Use `requirements-dev.txt` for full local model training, Streamlit, and testing.
+- **Deploy Steps:** Import the repository in [Vercel](https://vercel.com/new) (no build command or custom output directory required) or run `vercel --prod`. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for full details.
+
+---
+
+## 🚀 Quickstart & Local Execution
 
 ### 1. Installation
 ```bash
 git clone https://github.com/Shanmugavedhan/RiPred.git
 cd RiPred
+# For API / Vercel runtime only:
 pip install -r requirements.txt
+# For full local training, Streamlit dashboard, and tests:
+pip install -r requirements-dev.txt
 ```
 
 ### 2. Run Master Training & Benchmarking Pipeline
@@ -158,13 +183,14 @@ pip install -r requirements.txt
 python main.py
 ```
 
-### 3. Launch the FastAPI Inference Service
+### 3. Launch the FastAPI Inference Service & Web UI
 ```bash
-python -m uvicorn src.api.main:app --host 127.0.0.1 --port 8000 --reload
+python -m uvicorn api.index:app --host 127.0.0.1 --port 8000 --reload
 ```
-Interactive Swagger API documentation is available at: `http://127.0.0.1:8000/docs`
+- **Interactive Web Dashboard:** `http://127.0.0.1:8000/`
+- **Interactive Swagger API Docs:** `http://127.0.0.1:8000/docs`
 
-### 4. Launch the Streamlit Analytical Dashboard
+### 4. Launch the Local Streamlit Analytical Dashboard
 ```bash
 streamlit run dashboard/app.py
 ```
@@ -180,7 +206,8 @@ python -m pytest -v tests
 
 | Method | Endpoint | Description |
 |---|---|---|
-| `GET` | `/health` | Service health status and loaded model verification |
+| `GET` | `/` | Interactive RiPred Web Dashboard (HTML/JS UI) |
+| `GET` | `/health` | Service health status, hosting environment, and loaded model verification |
 | `GET` | `/meta` | Target schema, units, risk thresholds, and feature lists |
 | `POST` | `/predict/yield` | Continuous yield prediction (kg/ha) with 90% conformal intervals |
 | `POST` | `/predict/risk` | Categorical risk prediction (Low/Normal/High) with class probabilities |
@@ -188,6 +215,7 @@ python -m pytest -v tests
 | `POST` | `/predict/comprehensive`| Unified prediction delivering yield, risk, and condition intelligence |
 | `GET` | `/clusters` | Centroid summaries for all 4 agro-climatic clusters |
 | `GET` | `/evaluation` | Full regression, classification, and hybrid leaderboards |
+| `GET` | `/insights` | Conformal coverage metrics, top permutation importances, and drift summary |
 
 ---
 

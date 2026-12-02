@@ -1,6 +1,7 @@
 # Phase 1 Data Audit Report: RiPred (Rice Intelligence & Yield Prediction Engine)
 
 **Project:** RiPred — Indian Rice Yield Prediction & Crop-Condition Intelligence  
+**Hosting:** Hosted on Vercel (Serverless FastAPI inference engine & interactive web UI)  
 **Dataset:** Indian Rice Yield and Climate Dataset (2000–2015)  
 **Audit Date:** November 2026  
 **Author:** RiPred Engineering & Data Science Team  

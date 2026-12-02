@@ -1,0 +1,31 @@
+# Exclude non-runtime files from Vercel deployment
+.git/
+.pytest_cache/
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+data/
+dashboard/
+notebooks/
+tests/
+reports/figures/
+initial_eda.ipynb
+data_audit_report.md
+data_dictionary.csv
+missing_values_report.csv
+main.py
+requirements-dev.txt
+.matplotlib/
+
+# Exclude candidate training artifacts not used by the inference API
+models/classifier_gradient_boosting.joblib
+models/classifier_logistic_regression.joblib
+models/classifier_random_forest.joblib
+models/regression_baseline_mean.joblib
+models/regression_decision_tree.joblib
+models/regression_gradient_boosting.joblib
+models/regression_random_forest.joblib
+models/regression_ridge_regression.joblib
+models/regression_xgboost.joblib
