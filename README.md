@@ -1,13 +1,13 @@
 # 🌾 RiPred — Rice Intelligence & Yield Prediction Engine
 
 [![Python 3.11 / 3.12](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue.svg)](https://www.python.org/)
-[![Hosted on Vercel](https://img.shields.io/badge/Hosted%20on-Vercel-000000.svg?logo=vercel)](https://vercel.com/)
+[![Hosted on Vercel](https://img.shields.io/badge/Hosted%20on-Vercel-000000.svg?logo=vercel)](https://ripred.vercel.app)
 [![FastAPI](https://img.shields.io/badge/FastAPI-1.0.0-009688.svg)](https://fastapi.tiangolo.com/)
 [![Streamlit](https://img.shields.io/badge/Streamlit-1.67.0-FF4B4B.svg)](https://streamlit.io/)
 [![Scikit-Learn](https://img.shields.io/badge/scikit--learn-1.3+-F7931E.svg)](https://scikit-learn.org/)
 [![Tests](https://img.shields.io/badge/pytest-passed-brightgreen.svg)]()
 
-**RiPred** is a modular, production-grade machine learning system for Indian rice yield prediction, agro-climatic crop condition discovery, and harvest risk intelligence. **This project is hosted on Vercel** as a serverless FastAPI inference engine with an integrated interactive web dashboard.
+**RiPred** is a modular, production-grade machine learning system for Indian rice yield prediction, agro-climatic crop condition discovery, and harvest risk intelligence. **This project is hosted on Vercel at [https://ripred.vercel.app](https://ripred.vercel.app)** as a serverless FastAPI inference engine with an integrated interactive web dashboard.
 
 Spanning **253 districts across 19 Indian states (2000–2015)**, RiPred combines strictly chronological machine learning pipelines, unsupervised agro-ecological clustering, split-conformal uncertainty intervals, a Vercel-hosted FastAPI inference engine and web UI, and a local 8-page Streamlit analytical dashboard.
 
@@ -67,9 +67,9 @@ RiPred/
 │   ├── evaluation/               # Metrics and error segmentation
 │   ├── explainability/           # Conformal prediction, permutation, drift
 │   └── api/
-│       ├── main.py               # Production FastAPI inference service (Vercel-ready)
-│       └── static/
-│           └── index.html        # Interactive Web UI served at / on Vercel
+│       └── main.py               # Production FastAPI inference service (Vercel-ready)
+├── public/
+│   └── index.html                # Interactive Web UI served on Vercel Edge CDN at /
 ├── dashboard/
 │   └── app.py                    # 8-page local Streamlit analytical dashboard
 ├── tests/
@@ -157,11 +157,13 @@ Thresholds derived from training terciles:
 
 ## ☁️ Vercel Hosting & Deployment
 
-**RiPred is hosted on Vercel.** Both the FastAPI ML inference service and the interactive web dashboard (`/`) run on Vercel Python Serverless Functions (`@vercel/python`, Python 3.12):
+**RiPred is hosted on Vercel:** [https://ripred.vercel.app](https://ripred.vercel.app)
 
-- **Serverless Entrypoint:** `api/index.py` exports the FastAPI `app` from `src/api/main.py`.
-- **Routing & Bundle Optimization:** `vercel.json` rewrites all traffic (`/(.*)`) to `/api/index` and excludes non-runtime training assets (`data/`, `dashboard/`, `notebooks/`, `tests/`, `reports/figures/`, and non-selected candidate `.joblib` checkpoints). `.vercelignore` prevents uploading those heavy assets during builds.
-- **Lean Runtime Dependencies:** `requirements.txt` contains only inference dependencies (`fastapi`, `uvicorn`, `pydantic`, `numpy`, `pandas`, `scikit-learn`, `scipy`, `joblib`) to stay within Vercel's serverless function size limits. Use `requirements-dev.txt` for full local model training, Streamlit, and testing.
+- **Live Web Dashboard:** [https://ripred.vercel.app](https://ripred.vercel.app) (served from `public/index.html` via Vercel Edge CDN)
+- **Live Swagger API Docs:** [https://ripred.vercel.app/docs](https://ripred.vercel.app/docs)
+- **Serverless Entrypoint:** `api/index.py` exports the FastAPI `app` from `src/api/main.py` on Vercel Python Serverless Functions (Python 3.12).
+- **Routing & Bundle Optimization:** `vercel.json` rewrites API and documentation paths (`/health`, `/meta`, `/clusters`, `/evaluation`, `/insights`, `/docs`, `/redoc`, `/openapi.json`, `/predict/:path*`, `/api/:path*`) to `/api/index.py` and excludes non-runtime training assets (`data/`, `dashboard/`, `notebooks/`, `tests/`, `reports/figures/`, and non-selected candidate `.joblib` checkpoints). `.vercelignore` prevents uploading those heavy assets during builds.
+- **Lean Runtime Dependencies:** `requirements.txt` contains only lean inference dependencies (`fastapi`, `uvicorn`, `pydantic`, `numpy`, `scikit-learn`, `joblib`)—without `pandas`, `xgboost`, or `streamlit`—to stay well within Vercel's serverless function size limits. Use `requirements-dev.txt` for full local model training, Streamlit, and testing.
 - **Deploy Steps:** Import the repository in [Vercel](https://vercel.com/new) (no build command or custom output directory required) or run `vercel --prod`. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for full details.
 
 ---

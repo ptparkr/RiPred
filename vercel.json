@@ -6,9 +6,15 @@
     }
   },
   "rewrites": [
-    {
-      "source": "/(.*)",
-      "destination": "/api/index"
-    }
+    { "source": "/health", "destination": "/api/index.py" },
+    { "source": "/meta", "destination": "/api/index.py" },
+    { "source": "/clusters", "destination": "/api/index.py" },
+    { "source": "/evaluation", "destination": "/api/index.py" },
+    { "source": "/insights", "destination": "/api/index.py" },
+    { "source": "/docs", "destination": "/api/index.py" },
+    { "source": "/redoc", "destination": "/api/index.py" },
+    { "source": "/openapi.json", "destination": "/api/index.py" },
+    { "source": "/predict/:path*", "destination": "/api/index.py" },
+    { "source": "/api/:path*", "destination": "/api/index.py" }
   ]
 }

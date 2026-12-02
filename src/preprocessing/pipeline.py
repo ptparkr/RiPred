@@ -2,15 +2,21 @@
 Ensures zero data leakage, strict chronological isolation, and robust transformations.
 """
 
+from __future__ import annotations
+
 import os
 import json
 import joblib
 import numpy as np
-import pandas as pd
-from typing import Tuple, Dict, List, Optional
+from typing import Tuple, Dict, List, Optional, Any
 from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.preprocessing import StandardScaler, OneHotEncoder
 from sklearn.impute import SimpleImputer
+
+try:
+    import pandas as pd
+except ImportError:  # pragma: no cover - lean inference runtime without pandas
+    pd = None
 
 
 PERMANENT_ZERO_DISTRICTS = [
@@ -141,31 +147,47 @@ class PreprocessingPipeline(BaseEstimator, TransformerMixin):
         self.transformed_feature_names_ = list(self.numerical_cols) + cat_feature_names
         return self
 
-    def transform(self, X: pd.DataFrame) -> pd.DataFrame:
-        """Transforms input DataFrame into model-ready features."""
-        X = X.copy()
-        
+    def transform(self, X: Any) -> Any:
+        """Transforms input DataFrame or dict/list of dicts into model-ready features."""
+        is_df = pd is not None and isinstance(X, pd.DataFrame)
+
+        if is_df:
+            X = X.copy()
+            num_data = X[self.numerical_cols].values
+            cat_input = X[self.categorical_cols] if self.categorical_cols else None
+        else:
+            rows = [X] if isinstance(X, dict) else list(X)
+            num_data = np.array(
+                [[float(row[col]) for col in self.numerical_cols] for row in rows],
+                dtype=float,
+            )
+            cat_input = (
+                [[row[col] for col in self.categorical_cols] for row in rows]
+                if self.categorical_cols
+                else None
+            )
+
         # 1. Transform numerical features
-        num_data = X[self.numerical_cols].values
         imputed_num = self.imputer_num.transform(num_data)
         if self.scale_numeric:
             scaled_num = self.scaler.transform(imputed_num)
         else:
             scaled_num = imputed_num
-            
+
         # 2. Transform categorical features
-        if self.categorical_cols:
-            encoded_cat = self.ohe.transform(X[self.categorical_cols])
+        if self.categorical_cols and cat_input is not None:
+            encoded_cat = self.ohe.transform(cat_input)
             transformed_matrix = np.hstack([scaled_num, encoded_cat])
         else:
             transformed_matrix = scaled_num
-            
-        transformed_df = pd.DataFrame(
-            transformed_matrix,
-            columns=self.transformed_feature_names_,
-            index=X.index
-        )
-        return transformed_df
+
+        if is_df:
+            return pd.DataFrame(
+                transformed_matrix,
+                columns=self.transformed_feature_names_,
+                index=X.index,
+            )
+        return transformed_matrix
 
     def fit_transform(self, X: pd.DataFrame, y: Optional[pd.Series] = None) -> pd.DataFrame:
         return self.fit(X, y).transform(X)

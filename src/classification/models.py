@@ -4,12 +4,18 @@ Evaluates Logistic Regression, Random Forest, and Gradient Boosting Classifiers.
 Outputs calibrated class probabilities alongside class assignments.
 """
 
+from __future__ import annotations
+
 import os
 import json
 import joblib
 import numpy as np
-import pandas as pd
 from typing import Dict, Any, Tuple, List
+
+try:
+    import pandas as pd
+except ImportError:  # pragma: no cover - lean inference runtime without pandas
+    pd = None
 from sklearn.linear_model import LogisticRegression
 from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier
 from sklearn.metrics import (

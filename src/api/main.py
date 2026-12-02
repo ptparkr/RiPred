@@ -5,18 +5,18 @@ risk classification, crop-condition clustering, conformal uncertainty bounds,
 explainability insights, and benchmark metadata.
 """
 
-from contextlib import asynccontextmanager
+import csv
 import json
 import os
 from pathlib import Path
 import sys
 from typing import Any, Dict, List, Optional
+import warnings
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 import joblib
-import pandas as pd
 from pydantic import BaseModel, Field
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
@@ -25,7 +25,7 @@ if str(BASE_DIR) not in sys.path:
 
 MODELS_DIR = BASE_DIR / "models"
 REPORTS_DIR = BASE_DIR / "reports"
-STATIC_DIR = Path(__file__).resolve().parent / "static"
+PUBLIC_DIR = BASE_DIR / "public"
 
 artifacts: Dict[str, Any] = {}
 artifact_load_error: Optional[str] = None
@@ -36,8 +36,13 @@ def _load_json(path: Path) -> Any:
         return json.load(f)
 
 
+def _load_csv_rows(path: Path) -> List[Dict[str, Any]]:
+    with path.open("r", encoding="utf-8", newline="") as f:
+        return list(csv.DictReader(f))
+
+
 def load_artifacts() -> None:
-    """Load preprocessor, models, clusterers, reports, and metadata."""
+    """Lazily load preprocessor, models, clusterers, reports, and metadata."""
     global artifact_load_error
     try:
         artifacts["preprocessor"] = joblib.load(MODELS_DIR / "preprocessor.joblib")
@@ -58,11 +63,39 @@ def load_artifacts() -> None:
 
         perm_path = REPORTS_DIR / "permutation_importance.csv"
         if perm_path.exists():
-            artifacts["perm_df"] = pd.read_csv(perm_path)
+            perm_rows = []
+            for row in _load_csv_rows(perm_path)[:15]:
+                perm_rows.append(
+                    {
+                        "feature": row["feature"],
+                        "importance_mean_mae_drop": float(row["importance_mean_mae_drop"]),
+                        "importance_std": float(row["importance_std"]),
+                    }
+                )
+            artifacts["perm_rows"] = perm_rows
 
         drift_path = REPORTS_DIR / "feature_drift_report.csv"
         if drift_path.exists():
-            artifacts["drift_df"] = pd.read_csv(drift_path)
+            all_drift = _load_csv_rows(drift_path)
+            drifted_count = sum(
+                1 for row in all_drift if str(row.get("is_drift_detected", "")).lower() == "true"
+            )
+            top_drifted = [
+                {
+                    "feature": row["feature"],
+                    "ks_statistic": float(row["ks_statistic"]),
+                    "p_value": float(row["p_value"]),
+                    "is_drift_detected": str(row.get("is_drift_detected", "")).lower() == "true",
+                    "train_mean": float(row["train_mean"]),
+                    "test_mean": float(row["test_mean"]),
+                }
+                for row in all_drift[:15]
+            ]
+            artifacts["drift_summary"] = {
+                "total_features": len(all_drift),
+                "drifted_features": drifted_count,
+            }
+            artifacts["top_drifted"] = top_drifted
 
         artifact_load_error = None
     except Exception as exc:
@@ -83,17 +116,10 @@ def ensure_artifacts(*required_keys: str) -> None:
         raise HTTPException(status_code=503, detail=detail)
 
 
-@asynccontextmanager
-async def lifespan(_: FastAPI):
-    load_artifacts()
-    yield
-
-
 app = FastAPI(
     title="RiPred API — Rice Intelligence & Yield Prediction Engine",
     description="Enterprise ML inference service for Indian rice yield prediction, risk categorization, and agro-climatic clustering.",
     version="1.0.0",
-    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -173,23 +199,21 @@ class ComprehensivePredictionResponse(BaseModel):
 
 
 # -----------------------------------------------------------------
-# Helper: Prepare DataFrame from Request
+# Helper: Prepare Input Row from Request
 # -----------------------------------------------------------------
-def create_input_dataframe(req: AgriculturalInput) -> pd.DataFrame:
-    """Constructs a DataFrame matching the training data schema, imputing defaults for unprovided fields."""
+def create_input_row(req: AgriculturalInput) -> Dict[str, Any]:
+    """Constructs a feature dict matching the training schema, imputing defaults for unprovided fields."""
     ensure_artifacts("schema", "preprocessor")
 
     preprocessor = artifacts["preprocessor"]
     num_cols = artifacts["schema"]["numerical_cols"]
 
-    # Default values based on median training features fitted in the preprocessor
     medians = getattr(getattr(preprocessor, "imputer_num", None), "statistics_", None)
     if medians is not None and len(medians) == len(num_cols):
         data: Dict[str, Any] = {col: float(val) for col, val in zip(num_cols, medians)}
     else:
         data = {col: 0.0 for col in num_cols}
 
-    # Fill provided values
     req_dict = req.model_dump()
     for k, v in req_dict.items():
         if k in data and v is not None:
@@ -203,8 +227,13 @@ def create_input_dataframe(req: AgriculturalInput) -> pd.DataFrame:
     data["state"] = req.state.lower().strip()
     data["district"] = req.district.lower().strip() if req.district else "unknown"
     data["year"] = req.year or 2015
+    return data
 
-    return pd.DataFrame([data])
+
+def _transform_input(row: Dict[str, Any]):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        return artifacts["preprocessor"].transform(row)
 
 
 # -----------------------------------------------------------------
@@ -212,8 +241,8 @@ def create_input_dataframe(req: AgriculturalInput) -> pd.DataFrame:
 # -----------------------------------------------------------------
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
 def serve_dashboard():
-    """Serves the interactive RiPred Web UI hosted on Vercel."""
-    index_path = STATIC_DIR / "index.html"
+    """Serves the interactive RiPred Web UI for local Uvicorn runs."""
+    index_path = PUBLIC_DIR / "index.html"
     if not index_path.exists():
         raise HTTPException(status_code=404, detail="Web UI asset not found.")
     return HTMLResponse(content=index_path.read_text(encoding="utf-8"))
@@ -235,6 +264,7 @@ def healthcheck():
             "clusterer": "clusterer" in artifacts,
             "conformal_predictor": "conformal" in artifacts,
         },
+        **({"error": artifact_load_error} if artifact_load_error else {}),
     }
 
 
@@ -262,9 +292,11 @@ def predict_yield(req: AgriculturalInput):
     """Predicts rice yield (kg/ha) with calibrated conformal uncertainty interval."""
     ensure_artifacts("preprocessor", "conformal")
 
-    df = create_input_dataframe(req)
-    X_trans = artifacts["preprocessor"].transform(df)
-    point_pred, lower, upper = artifacts["conformal"].predict_intervals(X_trans)
+    row = create_input_row(req)
+    X_trans = _transform_input(row)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        point_pred, lower, upper = artifacts["conformal"].predict_intervals(X_trans)
 
     return YieldPredictionResponse(
         model_version="RiPred-v1.0 (Gradient Boosting)",
@@ -282,9 +314,11 @@ def predict_risk(req: AgriculturalInput):
     """Predicts yield-risk tier (Low, Normal, High) with calibrated class probabilities."""
     ensure_artifacts("preprocessor", "classifier")
 
-    df = create_input_dataframe(req)
-    X_trans = artifacts["preprocessor"].transform(df)
-    details = artifacts["classifier"].predict_with_details(X_trans)[0]
+    row = create_input_row(req)
+    X_trans = _transform_input(row)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        details = artifacts["classifier"].predict_with_details(X_trans)[0]
 
     return RiskClassificationResponse(
         model_version="RiPred-v1.0 (Gradient Boosting Classifier)",
@@ -300,9 +334,9 @@ def predict_condition(req: AgriculturalInput):
     """Assigns the observation to an unsupervised crop-condition cluster archetype."""
     ensure_artifacts("clusterer", "cluster_profiles")
 
-    df = create_input_dataframe(req)
-    cluster_id = int(artifacts["clusterer"].predict_cluster(df)[0])
-    pca_coords = artifacts["clusterer"].transform_pca(df)[0].tolist()
+    row = create_input_row(req)
+    cluster_id = int(artifacts["clusterer"].predict_cluster(row)[0])
+    pca_coords = artifacts["clusterer"].transform_pca(row)[0].tolist()
     cluster_profile = artifacts["cluster_profiles"]["profiles"].get(str(cluster_id), {})
 
     return CropConditionResponse(
@@ -358,24 +392,9 @@ def get_evaluation_metrics():
 def get_explainability_insights():
     """Returns conformal coverage statistics, top permutation importances, and drift analytics."""
     ensure_artifacts("schema")
-
-    perm_records: List[Dict[str, Any]] = []
-    if "perm_df" in artifacts:
-        perm_records = artifacts["perm_df"].head(15).to_dict(orient="records")
-
-    drift_summary: Dict[str, int] = {"total_features": 0, "drifted_features": 0}
-    top_drifted: List[Dict[str, Any]] = []
-    if "drift_df" in artifacts:
-        drift_df = artifacts["drift_df"]
-        drift_summary = {
-            "total_features": int(len(drift_df)),
-            "drifted_features": int(drift_df["is_drift_detected"].sum()),
-        }
-        top_drifted = drift_df.head(15).to_dict(orient="records")
-
     return {
         "conformal_evaluation": artifacts.get("conformal_eval", {}),
-        "top_permutation_importance": perm_records,
-        "drift_summary": drift_summary,
-        "top_drifted_features": top_drifted,
+        "top_permutation_importance": artifacts.get("perm_rows", []),
+        "drift_summary": artifacts.get("drift_summary", {"total_features": 0, "drifted_features": 0}),
+        "top_drifted_features": artifacts.get("top_drifted", []),
     }

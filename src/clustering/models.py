@@ -3,16 +3,22 @@ Evaluates K-Means, Hierarchical Clustering, and DBSCAN using purely condition-re
 Generates empirical cluster profiles, PCA projections, and outlier diagnostics.
 """
 
+from __future__ import annotations
+
 import os
 import json
 import joblib
 import numpy as np
-import pandas as pd
 from typing import Dict, List, Tuple, Any
 from sklearn.preprocessing import StandardScaler
 from sklearn.cluster import KMeans, AgglomerativeClustering, DBSCAN
 from sklearn.decomposition import PCA
 from sklearn.metrics import silhouette_score, calinski_harabasz_score, davies_bouldin_score
+
+try:
+    import pandas as pd
+except ImportError:  # pragma: no cover - lean inference runtime without pandas
+    pd = None
 
 
 def get_condition_features(df: pd.DataFrame) -> List[str]:
@@ -87,15 +93,22 @@ class CropConditionClusterer:
         self._build_cluster_profiles(df, X_scaled)
         return self
 
-    def predict_cluster(self, df: pd.DataFrame) -> np.ndarray:
+    def _extract_condition_matrix(self, df: Any) -> np.ndarray:
+        if isinstance(df, dict):
+            return np.array([[float(df[c]) for c in self.feature_names_]], dtype=float)
+        if isinstance(df, list):
+            return np.array([[float(r[c]) for c in self.feature_names_] for r in df], dtype=float)
+        return df[self.feature_names_].values
+
+    def predict_cluster(self, df: Any) -> np.ndarray:
         """Assign cluster indices (K-Means) to new observations."""
-        X_raw = df[self.feature_names_].values
+        X_raw = self._extract_condition_matrix(df)
         X_scaled = self.scaler.transform(X_raw)
         return self.kmeans.predict(X_scaled)
 
-    def transform_pca(self, df: pd.DataFrame) -> np.ndarray:
+    def transform_pca(self, df: Any) -> np.ndarray:
         """Project features onto PCA components."""
-        X_raw = df[self.feature_names_].values
+        X_raw = self._extract_condition_matrix(df)
         X_scaled = self.scaler.transform(X_raw)
         return self.pca.transform(X_scaled)
 

@@ -6,14 +6,20 @@ Implements:
 4. Calibrated Uncertainty Intervals (Split Conformal Prediction).
 """
 
+from __future__ import annotations
+
 import os
 import json
 import joblib
 import numpy as np
-import pandas as pd
 from typing import Dict, Any, List, Tuple
 from scipy.stats import ks_2samp
 from sklearn.inspection import permutation_importance
+
+try:
+    import pandas as pd
+except ImportError:  # pragma: no cover - lean inference runtime without pandas
+    pd = None
 
 
 def compute_permutation_importance(
