@@ -15,7 +15,7 @@ initial_eda.ipynb
 data_audit_report.md
 data_dictionary.csv
 missing_values_report.csv
-main.py
+/main.py
 requirements-dev.txt
 .matplotlib/
 
