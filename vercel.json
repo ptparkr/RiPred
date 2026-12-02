@@ -2,11 +2,5 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "builds": [
     { "src": "src/api/__init__.py", "use": "@vercel/python" }
-  ],
-  "functions": {
-    "src/api/__init__.py": {
-      "memory": 1024,
-      "maxDuration": 10
-    }
-  }
+  ]
 }
