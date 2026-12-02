@@ -87,3 +87,4 @@ tmp/
 .streamlit/secrets.toml
 
 .vercel
+.env*
